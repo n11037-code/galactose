@@ -1,0 +1,39 @@
+# Build output
+build/
+build-*/
+out/
+cmake-build-*/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+*.cmake.user
+
+# Compiled objects / binaries
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
+*.app/
+
+# Qt Creator
+*.user
+*.user.*
+
+# windeployqt staging + installer output
+stage/
+*-setup.exe
+Output/
+
+# Local app data — DO NOT COMMIT
+*.db
+*.db-journal
+*.sqlite
+
+# OS cruft
+.DS_Store
+Thumbs.db
