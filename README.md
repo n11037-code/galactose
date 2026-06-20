@@ -1,6 +1,6 @@
 # Galactose Wrapper
 
-A cross-platform (Windows / Linux / macOS) Qt6 desktop GUI for [Ollama](https://ollama.com) — run local AI models with a clean, persistent chat interface and live hardware monitoring.
+A cross-platform (Windows / Linux / macOS) Qt6 desktop GUI for [Ollama](https://ollama.com). Galactose can be used to run local AI models with a clean, persistent chat interface and live hardware monitoring.
 
 ---
 
@@ -40,12 +40,12 @@ A cross-platform (Windows / Linux / macOS) Qt6 desktop GUI for [Ollama](https://
 
 Graphs scroll left in real time (1-second samples, 60-second window). Metric sources per platform:
 
-| Metric | Windows | Linux | macOS |
-|---|---|---|---|
-| CPU % | `GetSystemTimes` delta | `/proc/stat` delta | `host_statistics` (`HOST_CPU_LOAD_INFO`) |
-| GPU % | PDH `\GPU Engine(*engtype_3D)\Utilization Percentage` | NVML (`libnvidia-ml`) for NVIDIA; `/sys/class/drm/card*/device/gpu_busy_percent` fallback (AMD/Intel) | N/A |
-| VRAM | DXGI `IDXGIAdapter3::QueryVideoMemoryInfo` | NVML for NVIDIA; `/sys/class/drm/card*/device/mem_info_vram_*` fallback (AMD/Intel) | N/A |
-| RAM | `GlobalMemoryStatusEx` | `/proc/meminfo` | `hw.memsize` (sysctl) |
+| Metric | Windows                                               | Linux                                                                                                 | macOS                                    |
+|--------|-------------------------------------------------------|-------------------------------------------------------------------------------------------------------|------------------------------------------|
+| CPU %  | `GetSystemTimes` delta                                | `/proc/stat` delta                                                                                    | `host_statistics` (`HOST_CPU_LOAD_INFO`) |
+| GPU %  | PDH `\GPU Engine(*engtype_3D)\Utilization Percentage` | NVML (`libnvidia-ml`) for NVIDIA; `/sys/class/drm/card*/device/gpu_busy_percent` fallback (AMD/Intel) | N/A                                      |
+| VRAM   | DXGI `IDXGIAdapter3::QueryVideoMemoryInfo`            | NVML for NVIDIA; `/sys/class/drm/card*/device/mem_info_vram_*` fallback (AMD/Intel)                   | N/A                                      |
+| RAM    | `GlobalMemoryStatusEx`                                | `/proc/meminfo`                                                                                       | `hw.memsize` (sysctl)                    |
 
 ---
 
@@ -156,17 +156,11 @@ The default host is `http://127.0.0.1:11434`. To use a remote Ollama server:
 
 The SQLite database is stored in the platform-appropriate app-data directory:
 
-| Platform | Path |
-|---|---|
-| Windows | `%APPDATA%\galactose\galactose-wrapper\galactose.db` |
-| Linux | `~/.local/share/galactose/galactose-wrapper/galactose.db` |
-| macOS | `~/Library/Application Support/galactose/galactose-wrapper/galactose.db` |
+| Platform | Path                                                                     |
+|----------|--------------------------------------------------------------------------|
+| Windows  | `%APPDATA%\galactose\galactose-wrapper\galactose.db`                     |
+| Linux    | `~/.local/share/galactose/galactose-wrapper/galactose.db`                |
+| macOS    | `~/Library/Application Support/galactose/galactose-wrapper/galactose.db` |
 
----
-
-## Roadmap ideas
-
-- RAG: `/api/embeddings` + a local vector store for document Q&A
-- Export conversation to plain text / Markdown
 - GPU utilisation on macOS (IOKit)
 - Per-project system prompt and model defaults
