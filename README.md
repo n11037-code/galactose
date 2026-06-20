@@ -2,6 +2,11 @@
 
 A cross-platform (Windows / Linux / macOS) Qt6 desktop GUI for [Ollama](https://ollama.com). Galactose can be used to run local AI models with a clean, persistent chat interface and live hardware monitoring.
 
+## Development note
+
+Galactose was developed with significant assistance from AI tools
+(Anthropic's Claude / Claude Code), used for design, code generation,
+and iteration. All UI design choices were made by the author
 ---
 
 ## Features
