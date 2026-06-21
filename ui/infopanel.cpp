@@ -52,9 +52,80 @@ static QString queryCpuName() {
 #endif
 }
 
+// ── NVML dynamic loader (NVIDIA; Windows + Linux) ────────────────────────────
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+// Minimal NVML ABI subset — stable since NVML 6; no nvml.h needed.
+typedef int   NvmlRet;
+typedef void* NvmlDev;
+struct NvmlUtil_t { unsigned int gpu, memory; };
+struct NvmlMem_t  { unsigned long long total, free, used; };
+typedef NvmlRet (*pfnNvmlInit)();
+typedef NvmlRet (*pfnNvmlShutdown)();
+typedef NvmlRet (*pfnNvmlGetHandle)(unsigned int, NvmlDev*);
+typedef NvmlRet (*pfnNvmlGetUtil)(NvmlDev, NvmlUtil_t*);
+typedef NvmlRet (*pfnNvmlGetMem)(NvmlDev, NvmlMem_t*);
+typedef NvmlRet (*pfnNvmlGetName)(NvmlDev, char*, unsigned int);
+
+struct NvmlState {
+#if defined(Q_OS_WIN)
+    HMODULE         lib    = nullptr;
+#else
+    void*           lib    = nullptr;
+#endif
+    NvmlDev         device = nullptr;
+    pfnNvmlShutdown fnShut = nullptr;
+    pfnNvmlGetUtil  fnUtil = nullptr;
+    pfnNvmlGetMem   fnMem  = nullptr;
+    pfnNvmlGetName  fnName = nullptr;
+    bool            valid  = false;
+
+    NvmlState() {
+#if defined(Q_OS_WIN)
+        lib = LoadLibraryA("nvml.dll");
+        if (!lib)
+            lib = LoadLibraryA("C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvml.dll");
+        if (!lib) return;
+        auto sym = [&](const char* n) -> void* {
+            return reinterpret_cast<void*>(GetProcAddress(lib, n));
+        };
+#else
+        lib = dlopen("libnvidia-ml.so.1", RTLD_LAZY);
+        if (!lib) lib = dlopen("libnvidia-ml.so", RTLD_LAZY);
+        if (!lib) return;
+        auto sym = [&](const char* n) { return dlsym(lib, n); };
+#endif
+        auto fnInit = (pfnNvmlInit)sym("nvmlInit_v2");
+        if (!fnInit) fnInit = (pfnNvmlInit)sym("nvmlInit");
+        fnShut = (pfnNvmlShutdown)sym("nvmlShutdown");
+        auto fnHndl = (pfnNvmlGetHandle)sym("nvmlDeviceGetHandleByIndex");
+        fnUtil = (pfnNvmlGetUtil)sym("nvmlDeviceGetUtilizationRates");
+        fnMem  = (pfnNvmlGetMem)sym("nvmlDeviceGetMemoryInfo");
+        fnName = (pfnNvmlGetName)sym("nvmlDeviceGetName");
+        if (!fnInit || !fnHndl || !fnUtil || !fnMem) return;
+        if (fnInit() != 0) return;
+        if (fnHndl(0, &device) != 0) { if (fnShut) fnShut(); return; }
+        valid = true;
+    }
+    ~NvmlState() {
+        if (valid && fnShut) fnShut();
+#if defined(Q_OS_WIN)
+        if (lib) FreeLibrary(lib);
+#else
+        if (lib) dlclose(lib);
+#endif
+    }
+};
+static NvmlState& nvml() { static NvmlState s; return s; }
+#endif
+
 // ── GPU name (Windows registry / N/A elsewhere) ──────────────────────────────
 static QString queryGpuName() {
 #if defined(Q_OS_WIN)
+    if (nvml().valid && nvml().fnName) {
+        char name[96] = {};
+        if (nvml().fnName(nvml().device, name, sizeof(name)) == 0)
+            return QString::fromUtf8(name).trimmed();
+    }
     for (int i = 0; i < 8; ++i) {
         QSettings reg(
             QString(R"(HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\)"
@@ -182,54 +253,6 @@ struct PdhGpuState {
 };
 #endif
 
-// ── GPU: Linux NVML dynamic loader ───────────────────────────────────────────
-#if defined(Q_OS_LINUX)
-// Minimal NVML ABI subset — stable since NVML 6; no nvml.h needed.
-typedef int   NvmlRet;
-typedef void* NvmlDev;
-struct NvmlUtil_t { unsigned int gpu, memory; };
-struct NvmlMem_t  { unsigned long long total, free, used; };
-typedef NvmlRet (*pfnNvmlInit)();
-typedef NvmlRet (*pfnNvmlShutdown)();
-typedef NvmlRet (*pfnNvmlGetHandle)(unsigned int, NvmlDev*);
-typedef NvmlRet (*pfnNvmlGetUtil)(NvmlDev, NvmlUtil_t*);
-typedef NvmlRet (*pfnNvmlGetMem)(NvmlDev, NvmlMem_t*);
-typedef NvmlRet (*pfnNvmlGetName)(NvmlDev, char*, unsigned int);
-
-struct NvmlState {
-    void*           lib    = nullptr;
-    NvmlDev         device = nullptr;
-    pfnNvmlShutdown fnShut = nullptr;
-    pfnNvmlGetUtil  fnUtil = nullptr;
-    pfnNvmlGetMem   fnMem  = nullptr;
-    pfnNvmlGetName  fnName = nullptr;
-    bool            valid  = false;
-
-    NvmlState() {
-        lib = dlopen("libnvidia-ml.so.1", RTLD_LAZY);
-        if (!lib) lib = dlopen("libnvidia-ml.so", RTLD_LAZY);
-        if (!lib) return;
-        auto sym = [&](const char* n) { return dlsym(lib, n); };
-        auto fnInit = (pfnNvmlInit)sym("nvmlInit_v2");
-        if (!fnInit) fnInit = (pfnNvmlInit)sym("nvmlInit");
-        fnShut = (pfnNvmlShutdown)sym("nvmlShutdown");
-        auto fnHndl = (pfnNvmlGetHandle)sym("nvmlDeviceGetHandleByIndex");
-        fnUtil = (pfnNvmlGetUtil)sym("nvmlDeviceGetUtilizationRates");
-        fnMem  = (pfnNvmlGetMem)sym("nvmlDeviceGetMemoryInfo");
-        fnName = (pfnNvmlGetName)sym("nvmlDeviceGetName");
-        if (!fnInit || !fnHndl || !fnUtil || !fnMem) return;
-        if (fnInit() != 0) return;
-        if (fnHndl(0, &device) != 0) { if (fnShut) fnShut(); return; }
-        valid = true;
-    }
-    ~NvmlState() {
-        if (valid && fnShut) fnShut();
-        if (lib) dlclose(lib);
-    }
-};
-static NvmlState& nvml() { static NvmlState s; return s; }
-#endif
-
 static double measureGpuUsage() {
 #if defined(Q_OS_WIN)
     static PdhGpuState state;
@@ -289,7 +312,13 @@ struct VramInfo { quint64 usedMB; quint64 totalMB; };
 
 static VramInfo queryVram() {
 #if defined(Q_OS_WIN)
-    // DXGI 1.4 — IDXGIAdapter3::QueryVideoMemoryInfo
+    // NVIDIA: NVML reports system-wide totals across all processes
+    if (nvml().valid) {
+        NvmlMem_t m{};
+        if (nvml().fnMem(nvml().device, &m) == 0)
+            return { m.used / (1024ULL*1024), m.total / (1024ULL*1024) };
+    }
+    // Non-NVIDIA fallback: DXGI 1.4 — IDXGIAdapter3::QueryVideoMemoryInfo
     IDXGIFactory1* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&factory)))
         return {};

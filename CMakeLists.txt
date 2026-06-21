@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network Sql)
 
@@ -19,6 +20,7 @@ add_executable(galactose-wrapper
     ui/usagegraph.cpp
     network/ollamaclient.cpp
     data/store.cpp
+    galactose.qrc
 )
 
 target_include_directories(galactose-wrapper PRIVATE
@@ -34,6 +36,8 @@ target_link_libraries(galactose-wrapper PRIVATE
 )
 
 if(WIN32)
+    enable_language(RC)
+    target_sources(galactose-wrapper PRIVATE galactose.rc)
     target_link_libraries(galactose-wrapper PRIVATE pdh dxgi)
     set_target_properties(galactose-wrapper PROPERTIES WIN32_EXECUTABLE TRUE)
 elseif(UNIX AND NOT APPLE)
